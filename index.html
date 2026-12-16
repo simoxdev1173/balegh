@@ -1,0 +1,64 @@
+﻿<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="balegh.png"><title>Balegh — Morocco neighborhood reports</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<script defer src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<link rel="stylesheet" href="style.css">
+<script src="app.js" defer></script>
+</head>
+<body>
+<header><div class="bar">
+<a class="brand" href="#reports"><img src="balegh.png" alt="">Balegh</a>
+<nav aria-label="Main navigation"><a href="#reports">Reports</a><a href="#map">Map</a><a href="#forum">Forum</a></nav>
+<button class="primary" data-new>＋ Report an issue</button>
+</div></header>
+<main>
+<section class="hero">
+<div class="city"><span></span> ACROSS MOROCCO</div>
+<h1>What needs fixing<br>in your neighborhood?</h1>
+<p>Flag an issue on your street or see what your neighbors have already reported.</p>
+<div class="links"><a class="primary" href="#map">Explore the map ↗</a><a href="#forum">Join the forum →</a></div>
+</section>
+<section class="workspace" id="workspace">
+<div class="toolbar">
+  <h2>Local reports <span id="result-count" aria-live="polite"></span></h2>
+  <input id="search" type="search" placeholder="Search cities, areas or issues" aria-label="Search cities, areas or issues">
+  <select id="sort" aria-label="Sort reports"><option value="latest">Latest</option><option value="confirmed">Most confirmed</option></select>
+</div>
+<div class="controls">
+  <div id="filters" class="filters" aria-label="Filter reports"></div>
+  <button id="fit">Show all pins</button>
+</div>
+<div class="explorer">
+  <div id="city-map" aria-label="OpenStreetMap of Morocco"></div>
+  <div id="report-list" aria-label="Matching reports" tabindex="0"></div>
+</div>
+</section>
+<section id="forum-panel" hidden>
+<div class="feed-head"><div><h2>Community forum</h2><small>Talk with your neighbors about what’s happening locally.</small></div><button class="primary" id="new-topic">＋ Start a discussion</button></div>
+<div id="topics"></div>
+</section>
+</main>
+<dialog id="editor"><form id="entry-form">
+<div class="feed-head"><h2 id="editor-title"></h2><button type="button" data-close aria-label="Close">✕</button></div>
+<label>Title<input name="title" maxlength="100" required></label>
+<div id="report-fields">
+<label>Category<select name="category"><option>Roads</option><option>Lighting</option><option>Cleanliness</option><option>Public spaces</option></select></label>
+<label>City or town<input name="city" list="cities" maxlength="65" placeholder="Enter any city or town"></label><datalist id="cities"></datalist>
+<label>Neighborhood or street<input name="area" maxlength="90"></label>
+<small>Tap the map to mark the issue. For towns outside the suggestions, a pin is required.</small>
+<div id="picker"></div>
+</div>
+<label>Description<textarea name="description" maxlength="1000" rows="4" required></textarea></label>
+<button class="primary" type="submit" id="publish"></button>
+</form></dialog>
+<dialog id="detail"><div id="detail-content"></div></dialog>
+<div id="toast" role="status"></div>
+</body>
+</html>
+
+
+
