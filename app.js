@@ -137,7 +137,10 @@ const form = $('entry-form');
 const cityField = form.elements.city;
 
 function translated(item) {
-  if (!item.sample) return item;
+  if (!item.sample) {
+    if (item.kind !== 'report') return item;
+    return { ...item, city: findCity(item.city) || item.city };
+  }
   const contentId = Math.abs(item.id);
   const [category, region, status, count, location] = examples[contentId - 1] || [];
   const original = { 2: 'Gauthier', 3: 'Bourgogne', 4: 'Centre Ville', 5: 'Habous', 6: 'Anfa' }[item.id];
