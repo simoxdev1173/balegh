@@ -254,16 +254,20 @@ function card(item) {
 function render() {
   const items = entries.map(translated);
   const reports = items.filter((item) => item.kind === 'report');
-  const names = new Set([...Object.keys(cities), ...reports.map((r) => r.city)]);
+  const names = new Map();
+  for (const name of [...Object.keys(cities), ...reports.map((r) => r.city)]) {
+    if (!names.has(name.toLowerCase())) names.set(name.toLowerCase(), name);
+  }
+  city = names.get(city.toLowerCase()) || '';
   $('city').replaceChildren(
     new Option(t('country'), ''),
-    ...Array.from(names, (name) => new Option(name, name)),
+    ...Array.from(names.values(), (name) => new Option(name, name)),
   );
   $('city').value = city;
   const query = $('search').value.trim().toLowerCase();
   const visible = reports.filter(
     (r) =>
-      (!city || r.city === city) &&
+      (!city || r.city.toLowerCase() === city.toLowerCase()) &&
       (filter === 'all' || r.status === filter) &&
       [r.title, r.city, r.area, t(r.category), r.description].join(' ').toLowerCase().includes(query),
   );
