@@ -33,7 +33,9 @@ def initialize(db):
                   SELECT owner FROM entries WHERE owner IS NOT NULL
                   UNION SELECT voter FROM votes""")
     # Localized demo content lives in the client.
-    for i in range(1, 9):
+    # IDs 2–6 belong to the original Casablanca examples. Keep their
+    # interactions separate from the nationwide examples with negative IDs.
+    for i in (1, -2, -3, -4, -5, -6, 7, 8):
         kind = "report" if i <= 6 else "topic"
         db.execute("INSERT OR IGNORE INTO entries VALUES (?, NULL, ?)",
                    (i, json.dumps({"kind": kind, "sample": True})))
@@ -44,7 +46,7 @@ def snapshot(db, user):
     rows = db.execute("""
         SELECT id, owner, data, name, avatar FROM entries
         LEFT JOIN profiles ON owner = token
-        ORDER BY CASE WHEN id <= 8 THEN -id ELSE id END DESC
+        ORDER BY CASE WHEN id <= 8 THEN -abs(id) ELSE id END DESC
     """)
     for key, owner, data, name, avatar in rows:
         entries[key] = dict(json.loads(data), id=key, mine=owner == user,
@@ -55,7 +57,8 @@ def snapshot(db, user):
             entries[key]["confirmed"] = True
     for key, body in db.execute("SELECT * FROM replies ORDER BY rowid"):
         entries[key]["replies"].append(body)
-    return list(entries.values())
+    return [item for item in entries.values()
+            if not 2 <= item["id"] <= 6 or item["count"] or item["replies"]]
 
 
 def validate(data):

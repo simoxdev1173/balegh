@@ -138,11 +138,15 @@ const cityField = form.elements.city;
 
 function translated(item) {
   if (!item.sample) return item;
-  const [category, area, status, count, town] = examples[item.id - 1] || [];
+  const contentId = Math.abs(item.id);
+  const [category, region, status, count, location] = examples[contentId - 1] || [];
+  const original = { 2: 'Gauthier', 3: 'Bourgogne', 4: 'Centre Ville', 5: 'Habous', 6: 'Anfa' }[item.id];
+  const area = original || region;
+  const town = original ? 'Casablanca' : location;
   return {
     ...item,
-    title: t('t' + item.id),
-    description: t('d' + item.id),
+    title: t('t' + contentId),
+    description: t('d' + contentId),
     category,
     area,
     status,
@@ -169,14 +173,24 @@ async function load() {
           ...existing.map((item) => ({ ...item, kind: 'report', city: item.city || 'Casablanca' })),
           ...topics.map((item) => ({ ...item, kind: 'topic', id: -item.id })),
         ]
-      : Array.from({ length: 8 }, (_, i) => ({
-          id: i + 1,
-          kind: i < 6 ? 'report' : 'topic',
-          sample: true,
-          count: 0,
-          replies: [],
-        }));
+      : [];
     entries = read('balegh-local', fallback);
+    if (!existing || entries.some((item) => item.sample)) {
+      const samples = [1, -2, -3, -4, -5, -6, 7, 8].map(
+        (id) =>
+          entries.find((item) => item.sample && item.id === id) || {
+            id,
+            kind: id < 7 ? 'report' : 'topic',
+            sample: true,
+            count: 0,
+            replies: [],
+          },
+      );
+      const originals = entries.filter(
+        (item) => item.sample && item.id >= 2 && item.id <= 6 && (item.count || item.replies.length),
+      );
+      entries = [...entries.filter((item) => !item.sample), ...samples, ...originals];
+    }
     if (existing) city = '';
   }
   const lang = read('balegh-language', 'en');
@@ -274,8 +288,8 @@ function button(label, action, id, attributes = '') {
   );
 }
 function photo(item) {
-  return item.sample && item.id <= 4
-    ? '<img src="issue-' + (item.id - 1) + '.webp" alt="">'
+  return item.sample && Math.abs(item.id) <= 4
+    ? '<img src="issue-' + (Math.abs(item.id) - 1) + '.webp" alt="">'
     : '<div class="placeholder">' + icon(categories[item.category][0]) + '</div>';
 }
 function card(item) {
