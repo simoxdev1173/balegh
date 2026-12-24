@@ -4,6 +4,8 @@ import os
 import re
 import secrets
 import sqlite3
+import shutil
+import subprocess
 from http.cookies import SimpleCookie
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -169,8 +171,21 @@ class Handler(SimpleHTTPRequestHandler):
         self.wfile.write(result)
 
 
+def ensure_ui():
+    bundle = ROOT / "community.js"
+    sources = [ROOT / "package.json", ROOT / "package-lock.json", *ROOT.glob("ui/*.jsx")]
+    if bundle.exists() and all(source.stat().st_mtime <= bundle.stat().st_mtime for source in sources):
+        return
+    npm = shutil.which("npm")
+    if not npm:
+        raise SystemExit("Install Node.js with npm to build the Balegh UI, then run python server.py again.")
+    subprocess.run([npm, "ci"], check=True)
+    subprocess.run([npm, "run", "build"], check=True)
+
+
 if __name__ == "__main__":
     os.chdir(ROOT)
+    ensure_ui()
     with sqlite3.connect(DB) as connection:
         initialize(connection)
     ThreadingHTTPServer(("127.0.0.1", int(os.getenv("PORT", 5187))), Handler).serve_forever()
