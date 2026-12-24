@@ -607,6 +607,7 @@ function drawPins(visible) {
             button(safe(item.title), 'report', item.id, 'class="title"'),
         )
         .join('<hr>'),
+      { maxHeight: Math.max(80, Math.min(260, map.clientHeight - 110)) },
     );
     // Leaflet prevents popup clicks from bubbling to document.
     marker.on('popupopen', (event) => {
