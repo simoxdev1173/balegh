@@ -622,8 +622,11 @@ function drawPins(visible) {
     marker.on('click', () => selectReport(first));
     for (const item of group) markers.set(item.id, marker);
   }
-  if (!visible.length) streetMap.setView(cities[city] || [31, -8], city ? 13 : 5);
-  else if (changed) fitPins();
+  if (!visible.length) {
+    const town = entries.find((r) => r.city?.toLowerCase() === city.toLowerCase() && r.point);
+    const center = cities[city] || town?.point;
+    streetMap.setView(center || [31, -8], center ? 13 : 5);
+  } else if (changed) fitPins();
   if (selected && markers.has(selected)) selectReport({ id: selected });
   else selected = null;
 }
