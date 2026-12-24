@@ -605,8 +605,10 @@ document.addEventListener('click', async (event) => {
   if (action === 'report' || action === 'topic') showDetail(item.id);
   if (action === 'vote' && (await save({ action, id: item.id, confirmed: !item.confirmed }))) {
     render();
+    // Withdrawing the last interaction can retire a legacy example.
+    if (!entries.some((entry) => entry.id === item.id)) return $('detail').close();
     if ($('detail').open) return showDetail(item.id);
-    document.querySelector('[data-action=vote][data-id="' + item.id + '"]').focus({ preventScroll: true });
+    document.querySelector('[data-action=vote][data-id="' + item.id + '"]')?.focus({ preventScroll: true });
   }
   if (action === 'locate') {
     selectReport(translated(item));
