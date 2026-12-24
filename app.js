@@ -60,6 +60,7 @@ const streetMap =
 const markers = new Map();
 let picker, pointer, picked, editing;
 let entries = [];
+let profile = { name: '', avatar: 0 };
 let filter = 'all';
 let selected;
 let city = 'Casablanca';
@@ -88,11 +89,12 @@ function translated(item) {
 async function load() {
   try {
     if (location.search === '?local') throw Error();
-    const response = await fetch('api');
+    const response = await fetch('api/community');
     if (!response.ok) throw Error();
-    entries = await response.json();
+    ({ entries, profile } = await response.json());
   } catch {
     local = true;
+    profile = read('balegh-profile', profile);
     const existing = read('balegh-reports', null);
     const topics = read('balegh-topics', []);
     const fallback = existing
@@ -122,6 +124,12 @@ async function save(data) {
   saving = true;
   try {
     if (local) {
+      if (data.action === 'profile') {
+        const nextProfile = { name: data.name, avatar: data.avatar };
+        localStorage.setItem('balegh-profile', JSON.stringify(nextProfile));
+        profile = nextProfile;
+        return true;
+      }
       const next = structuredClone(entries);
       const item = next.find((r) => r.id === data.id);
       if (data.action === 'create')
@@ -134,13 +142,13 @@ async function save(data) {
       localStorage.setItem('balegh-local', JSON.stringify(next));
       entries = next;
     } else {
-      const response = await fetch('api', {
+      const response = await fetch('api/community', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(data),
       });
       if (!response.ok) throw Error();
-      entries = await response.json();
+      ({ entries, profile } = await response.json());
     }
     return true;
   } catch {
@@ -293,12 +301,24 @@ function render() {
     (sum, r) => sum + Number(!!r.confirmed) + (r.mine && r.count >= 2 ? 5 : 0),
     0,
   );
+  window.baleghUI?.update({
+    profile,
+    reports,
+    score: Number($('score').textContent),
+    t,
+    openReport: showDetail,
+    async onSave(values) {
+      if (!(await save({ action: 'profile', ...values }))) return false;
+      render();
+      return true;
+    },
+  });
   drawPins(visible);
   window.lucide?.createIcons();
 }
 
 function dialog(title, body) {
-  $('detail').innerHTML =
+  $('detail-content').innerHTML =
     '<div class="row"><h2>' +
     safe(title) +
     '</h2><button data-close aria-label="' +
@@ -363,6 +383,7 @@ function handoff(item) {
 function showDetail(id) {
   const item = translated(entries.find((r) => r.id === id));
   const report = item.kind === 'report';
+  const author = item.mine ? profile.name : item.author;
   const meta = report
     ? '<p>' +
       place(item) +
@@ -385,7 +406,8 @@ function showDetail(id) {
       : '';
   dialog(
     item.title,
-    (item.sample ? '<small>' + t('sample') + '</small>' : '') +
+    (author ? '<small>' + safe(author) + '</small>' : '') +
+      (item.sample ? '<small>' + t('sample') + '</small>' : '') +
       meta +
       ' ' +
       vote +
@@ -565,7 +587,7 @@ function selectReport(item) {
   for (const row of $('report-list').children) {
     const active = Number(row.querySelector('button')?.dataset.id) === selected;
     row.classList.toggle('active', active);
-    if (active) $('report-list').scrollTop = row.offsetTop;
+    if (active) (window.baleghUI?.reportViewport || $('report-list')).scrollTop = row.offsetTop;
   }
 }
 function drawPins(visible) {

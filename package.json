@@ -1,0 +1,17 @@
+{
+  "name": "balegh",
+  "private": true,
+  "scripts": {
+    "build": "esbuild ui/profile.jsx --bundle --minify --outfile=community.js",
+    "start": "npm run build && python server.py"
+  },
+  "dependencies": {
+    "react": "19.2.4",
+    "react-dom": "19.2.4",
+    "radix-ui": "1.4.3",
+    "lucide-react": "0.468.0"
+  },
+  "devDependencies": {
+    "esbuild": "0.25.12"
+  }
+}

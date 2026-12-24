@@ -7,13 +7,14 @@
     <title>Balegh</title>
     <link
       rel="stylesheet"
-      href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&family=Noto+Sans+Arabic:wght@400;600;700;800&display=swap"
+      href="https://fonts.googleapis.com/css2?family=Nunito:wght@500;600;700;800;900;1000&family=Tajawal:wght@500;700;800;900&display=swap"
     />
     <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
     <script defer src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
     <script defer src="https://unpkg.com/lucide@0.468.0/dist/umd/lucide.min.js"></script>
     <link rel="stylesheet" href="style.css" />
     <script defer src="strings.js"></script>
+    <script defer src="community.js"></script>
     <script defer src="app.js"></script>
   </head>
   <body>
@@ -34,6 +35,7 @@
               <option value="ar">عربي</option>
             </select></label
           >
+          <div id="profile"></div>
           <button id="stars"><i data-lucide="star"></i><span id="score">0</span></button>
           <button class="primary" id="new"><b>+</b><span data-t="new"></span></button>
         </div>
@@ -107,6 +109,6 @@
         <button class="primary" data-t="publish"></button>
       </form>
     </dialog>
-    <dialog id="detail"></dialog>
+    <dialog id="detail"><div id="detail-content"></div></dialog>
   </body>
 </html>

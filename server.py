@@ -15,6 +15,9 @@ CATEGORIES = ("Roads", "Lighting", "Cleanliness", "Public spaces")
 
 def initialize(db):
     db.executescript("""
+        CREATE TABLE IF NOT EXISTS profiles (
+            token TEXT PRIMARY KEY, name TEXT DEFAULT '', avatar INTEGER DEFAULT 0
+        );
         CREATE TABLE IF NOT EXISTS entries (
             id INTEGER PRIMARY KEY, owner TEXT, data TEXT
         );
@@ -23,6 +26,10 @@ def initialize(db):
         );
         CREATE TABLE IF NOT EXISTS replies (entry INTEGER, body TEXT);
     """)
+    # Preserve ownership and votes from the first anonymous version.
+    db.execute("""INSERT OR IGNORE INTO profiles(token)
+                  SELECT owner FROM entries WHERE owner IS NOT NULL
+                  UNION SELECT voter FROM votes""")
     # Localized demo content lives in the client.
     for i in range(1, 9):
         kind = "report" if i <= 6 else "topic"
@@ -32,9 +39,14 @@ def initialize(db):
 
 def snapshot(db, user):
     entries = {}
-    for key, owner, data in db.execute("SELECT * FROM entries ORDER BY CASE WHEN id <= 8 THEN -id ELSE id END DESC"):
+    rows = db.execute("""
+        SELECT id, owner, data, name, avatar FROM entries
+        LEFT JOIN profiles ON owner = token
+        ORDER BY CASE WHEN id <= 8 THEN -id ELSE id END DESC
+    """)
+    for key, owner, data, name, avatar in rows:
         entries[key] = dict(json.loads(data), id=key, mine=owner == user,
-                            replies=[], count=0, confirmed=False)
+                            author=name, avatar=avatar, replies=[], count=0, confirmed=False)
     for key, voter in db.execute("SELECT * FROM votes"):
         entries[key]["count"] += 1
         if voter == user:
@@ -69,6 +81,13 @@ def validate(data):
 
 def change(db, user, data):
     action = data["action"]
+    if action == "profile":
+        name = data["name"].strip()
+        avatar = data["avatar"]
+        if not 1 <= len(name) <= 32 or type(avatar) is not int or not 0 <= avatar < 4:
+            raise ValueError
+        db.execute("UPDATE profiles SET name=?, avatar=? WHERE token=?", (name, avatar, user))
+        return
     if action == "create":
         db.execute("INSERT INTO entries(owner,data) VALUES (?,?)",
                    (user, json.dumps(validate(data))))
@@ -91,19 +110,19 @@ def change(db, user, data):
 
 class Handler(SimpleHTTPRequestHandler):
     def send_head(self):
-        if not re.fullmatch(r"/(index.html|style.css|app.js|strings.js|[\w-]+\.webp)?", self.path.partition("?")[0]):
+        if not re.fullmatch(r"/(index.html|style.css|app.js|community.js|strings.js|[\w-]+\.webp)?", self.path.partition("?")[0]):
             self.send_error(404)
             return
         return super().send_head()
 
     def do_GET(self):
-        if self.path == "/api":
+        if self.path in ("/api", "/api/community"):
             self.community()
         else:
             super().do_GET()
 
     def do_POST(self):
-        if self.path != "/api" or self.headers.get_content_type() != "application/json":
+        if self.path not in ("/api", "/api/community") or self.headers.get_content_type() != "application/json":
             return self.send_error(400)
         try:
             length = int(self.headers["Content-Length"])
@@ -119,13 +138,20 @@ class Handler(SimpleHTTPRequestHandler):
     def community(self, data=None):
         cookie = SimpleCookie(self.headers.get("Cookie", "")).get("balegh")
         user = cookie.value if cookie else ""
-        if not re.fullmatch("[0-9a-f]{64}", user):
-            user = secrets.token_hex(32)
         with sqlite3.connect(DB) as db:
-            db.execute("BEGIN IMMEDIATE" if data else "BEGIN")
+            db.execute("BEGIN IMMEDIATE")
+            if not db.execute("SELECT 1 FROM profiles WHERE token=?", (user,)).fetchone():
+                if data:
+                    return self.send_error(401)
+                user = secrets.token_hex(32)
+                db.execute("INSERT INTO profiles(token) VALUES (?)", (user,))
             if data:
                 change(db, user, data)
-            result = json.dumps(snapshot(db, user)).encode()
+            payload = snapshot(db, user)
+            if self.path == "/api/community":
+                name, avatar = db.execute("SELECT name, avatar FROM profiles WHERE token=?", (user,)).fetchone()
+                payload = dict(entries=payload, profile=dict(name=name, avatar=avatar))
+            result = json.dumps(payload).encode()
         self.send_response(200)
         self.send_header("Set-Cookie", f"balegh={user}; HttpOnly; SameSite=Lax; Path=/; Max-Age=31536000")
         self.send_header("Cache-Control", "no-store")
