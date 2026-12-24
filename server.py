@@ -162,7 +162,7 @@ class Handler(SimpleHTTPRequestHandler):
                 payload = dict(entries=payload, profile=dict(name=name, avatar=avatar))
             result = json.dumps(payload).encode()
         self.send_response(200)
-        if not cookie or cookie.value != user:
+        if user != "guest" or not cookie or cookie.value != user:
             self.send_header("Set-Cookie", f"balegh={user}; HttpOnly; SameSite=Lax; Path=/; Max-Age=31536000")
         self.send_header("Cache-Control", "no-store")
         self.send_header("Content-Type", "application/json")
