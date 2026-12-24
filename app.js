@@ -147,6 +147,10 @@ async function save(data) {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(data),
       });
+      if (response.status === 401) {
+        alert(t('cookies'));
+        return false;
+      }
       if (!response.ok) throw Error();
       ({ entries, profile } = await response.json());
     }

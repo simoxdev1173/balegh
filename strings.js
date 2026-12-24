@@ -1,4 +1,9 @@
 const words = {
+  cookies: [
+    'Allow cookies for Balegh and reload to save shared changes.',
+    'Autorisez les cookies pour Balegh et rechargez la page pour enregistrer vos modifications.',
+    'اسمح بملفات تعريف الارتباط لبلّغ وأعد تحميل الصفحة لحفظ التغييرات المشتركة.',
+  ],
   resident: ['Balegh citizen', 'Citoyen Balegh', 'مواطن بلّغ'],
   profile: ['My profile', 'Mon profil', 'ملفي الشخصي'],
   edit: ['Edit profile', 'Modifier le profil', 'تعديل الملف'],
