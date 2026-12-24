@@ -1,0 +1,142 @@
+"""Run python server.py for the shared Balegh community."""
+import json
+import os
+import re
+import secrets
+import sqlite3
+from http.cookies import SimpleCookie
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent
+DB = os.environ.get("BALEGH_DB", ROOT / "community.sqlite")
+CATEGORIES = ("Roads", "Lighting", "Cleanliness", "Public spaces")
+
+
+def initialize(db):
+    db.executescript("""
+        CREATE TABLE IF NOT EXISTS entries (
+            id INTEGER PRIMARY KEY, owner TEXT, data TEXT
+        );
+        CREATE TABLE IF NOT EXISTS votes (
+            entry INTEGER, voter TEXT, PRIMARY KEY(entry, voter)
+        );
+        CREATE TABLE IF NOT EXISTS replies (entry INTEGER, body TEXT);
+    """)
+    # Localized demo content lives in the client.
+    for i in range(1, 9):
+        kind = "report" if i <= 6 else "topic"
+        db.execute("INSERT OR IGNORE INTO entries VALUES (?, NULL, ?)",
+                   (i, json.dumps({"kind": kind, "sample": True})))
+
+
+def snapshot(db, user):
+    entries = {}
+    for key, owner, data in db.execute("SELECT * FROM entries ORDER BY CASE WHEN id <= 8 THEN -id ELSE id END DESC"):
+        entries[key] = dict(json.loads(data), id=key, mine=owner == user,
+                            replies=[], count=0, confirmed=False)
+    for key, voter in db.execute("SELECT * FROM votes"):
+        entries[key]["count"] += 1
+        if voter == user:
+            entries[key]["confirmed"] = True
+    for key, body in db.execute("SELECT * FROM replies ORDER BY rowid"):
+        entries[key]["replies"].append(body)
+    return list(entries.values())
+
+
+def validate(data):
+    def field(key, limit):
+        value = data[key].strip()
+        if len(value) > limit or (not value and key != "area"):
+            raise ValueError
+        return value
+
+    entry = dict(kind=data["kind"], title=field("title", 100),
+                 description=field("description", 1000))
+    if entry["kind"] == "report":
+        lat, lng = data["point"]
+        if not (-85 <= lat <= 85 and -180 <= lng <= 180):
+            raise ValueError
+        if data["category"] not in CATEGORIES:
+            raise ValueError
+        entry.update(city=field("city", 65), area=field("area", 90),
+                     category=data["category"], point=[lat, lng], status="open",
+                     approximate=bool(data.get("approximate")))
+    elif entry["kind"] != "topic":
+        raise ValueError
+    return entry
+
+
+def change(db, user, data):
+    action = data["action"]
+    if action == "create":
+        db.execute("INSERT INTO entries(owner,data) VALUES (?,?)",
+                   (user, json.dumps(validate(data))))
+        return
+    key = int(data["id"])
+    owner, raw = db.execute("SELECT owner,data FROM entries WHERE id=?", (key,)).fetchone()
+    if action == "reply":
+        body = data["body"].strip()
+        if not body or len(body) > 500:
+            raise ValueError
+        db.execute("INSERT INTO replies VALUES (?,?)", (key, body))
+    elif action == "vote" and owner != user and json.loads(raw)["kind"] == "report":
+        if data["confirmed"]:
+            db.execute("INSERT OR IGNORE INTO votes VALUES (?,?)", (key, user))
+        else:
+            db.execute("DELETE FROM votes WHERE entry=? AND voter=?", (key, user))
+    else:
+        raise ValueError
+
+
+class Handler(SimpleHTTPRequestHandler):
+    def send_head(self):
+        if not re.fullmatch(r"/(index.html|style.css|app.js|strings.js|[\w-]+\.webp)?", self.path.partition("?")[0]):
+            self.send_error(404)
+            return
+        return super().send_head()
+
+    def do_GET(self):
+        if self.path == "/api":
+            self.community()
+        else:
+            super().do_GET()
+
+    def do_POST(self):
+        if self.path != "/api" or self.headers.get_content_type() != "application/json":
+            return self.send_error(400)
+        try:
+            length = int(self.headers["Content-Length"])
+            if not 0 < length <= 16000:
+                raise ValueError
+            data = json.loads(self.rfile.read(length))
+            if not isinstance(data, dict):
+                raise ValueError
+            self.community(data)
+        except (ValueError, AttributeError, KeyError, TypeError, OverflowError):
+            self.send_error(400)
+
+    def community(self, data=None):
+        cookie = SimpleCookie(self.headers.get("Cookie", "")).get("balegh")
+        user = cookie.value if cookie else ""
+        if not re.fullmatch("[0-9a-f]{64}", user):
+            user = secrets.token_hex(32)
+        with sqlite3.connect(DB) as db:
+            db.execute("BEGIN IMMEDIATE" if data else "BEGIN")
+            if data:
+                change(db, user, data)
+            result = json.dumps(snapshot(db, user)).encode()
+        self.send_response(200)
+        self.send_header("Set-Cookie", f"balegh={user}; HttpOnly; SameSite=Lax; Path=/; Max-Age=31536000")
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(result)))
+        self.end_headers()
+        self.wfile.write(result)
+
+
+if __name__ == "__main__":
+    os.chdir(ROOT)
+    with sqlite3.connect(DB) as connection:
+        initialize(connection)
+    ThreadingHTTPServer(("127.0.0.1", int(os.getenv("PORT", 5187))), Handler).serve_forever()
