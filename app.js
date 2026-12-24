@@ -8,6 +8,7 @@ const areas = {
   'Centre Ville': [33.595, -7.613],
 };
 const cities = {
+  __proto__: null,
   Casablanca: [33.59, -7.63],
   Rabat: [34.02, -6.84],
   Tangier: [35.76, -5.81],
@@ -23,7 +24,69 @@ const cities = {
   Safi: [32.3, -9.23],
   Laâyoune: [27.15, -13.2],
   Dakhla: [23.69, -15.94],
+  Salé: [34.04, -6.8],
+  Kénitra: [34.26, -6.58],
+  'Béni Mellal': [32.34, -6.36],
+  'El Jadida': [33.25, -8.5],
+  'Al Hoceima': [35.25, -3.93],
+  Guelmim: [28.99, -10.06],
+  Errachidia: [31.93, -4.43],
+  Ifrane: [33.53, -5.11],
+  Tarfaya: [27.94, -12.93],
+  'Tan-Tan': [28.44, -11.1],
+  Boujdour: [26.13, -14.48],
+  Zagora: [30.33, -5.84],
+  Smara: [26.74, -11.67],
 };
+const countryBounds = [
+  [20.8, -17.2],
+  [36.1, -0.9],
+];
+const cityLabels = {
+  __proto__: null,
+  Casablanca: ['Casablanca', 'الدار البيضاء'],
+  Rabat: ['Rabat', 'الرباط'],
+  Tangier: ['Tanger', 'طنجة'],
+  Marrakech: ['Marrakech', 'مراكش'],
+  Agadir: ['Agadir', 'أكادير'],
+  Fès: ['Fès', 'فاس'],
+  Oujda: ['Oujda', 'وجدة'],
+  Meknès: ['Meknès', 'مكناس'],
+  Essaouira: ['Essaouira', 'الصويرة'],
+  Tétouan: ['Tétouan', 'تطوان'],
+  Ouarzazate: ['Ouarzazate', 'ورزازات'],
+  Nador: ['Nador', 'الناظور'],
+  Safi: ['Safi', 'آسفي'],
+  Laâyoune: ['Laâyoune', 'العيون'],
+  Dakhla: ['Dakhla', 'الداخلة'],
+  Salé: ['Salé', 'سلا'],
+  Kénitra: ['Kénitra', 'القنيطرة'],
+  'Béni Mellal': ['Béni Mellal', 'بني ملال'],
+  'El Jadida': ['El Jadida', 'الجديدة'],
+  'Al Hoceima': ['Al Hoceima', 'الحسيمة'],
+  Guelmim: ['Guelmim', 'كلميم'],
+  Errachidia: ['Errachidia', 'الرشيدية'],
+  Ifrane: ['Ifrane', 'إفران'],
+  Tarfaya: ['Tarfaya', 'طرفاية'],
+  'Tan-Tan': ['Tan-Tan', 'طانطان'],
+  Boujdour: ['Boujdour', 'بوجدور'],
+  Zagora: ['Zagora', 'زاكورة'],
+  Smara: ['Smara', 'السمارة'],
+};
+function displayCity(name) {
+  const lang = $('lang').value;
+  return lang === 'en' ? name : cityLabels[name]?.[lang === 'ar' ? 1 : 0] || name;
+}
+function normalizeName(name) {
+  return name.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().trim();
+}
+function findCity(name) {
+  const query = normalizeName(name);
+  return Object.keys(cities).find((key) =>
+    [key, ...(cityLabels[key] || [])].some((label) => normalizeName(label) === query),
+  );
+}
+
 function read(key, fallback) {
   try {
     return JSON.parse(localStorage.getItem(key)) ?? fallback;
@@ -43,27 +106,31 @@ const categories = {
   'Public spaces': ['trees', 'park'],
 };
 const examples = [
-  ['Roads', 'Maârif', 'open', 24],
-  ['Lighting', 'Gauthier', 'progress', 18],
-  ['Cleanliness', 'Bourgogne', 'open', 12],
-  ['Public spaces', 'Centre Ville', 'resolved', 9],
-  ['Roads', 'Habous', 'progress', 7],
-  ['Roads', 'Anfa', 'open', 5],
+  ['Roads', 'Maârif', 'open', 24, 'Casablanca'],
+  ['Lighting', 'Iberia', 'progress', 18, 'Tangier'],
+  ['Cleanliness', 'Guéliz', 'open', 12, 'Marrakech'],
+  ['Public spaces', 'Centre Ville', 'resolved', 9, 'Oujda'],
+  ['Roads', 'Hay Al Matar', 'progress', 7, 'Laâyoune'],
+  ['Roads', 'Centre Ville', 'open', 5, 'Dakhla'],
 ];
 const languages = ['en', 'fr', 'ar'];
 const t = (key) => words[key]?.[languages.indexOf($('lang').value)] || key;
 const icon = (name) => '<i data-lucide="' + name + '"></i>';
-const place = (item) => [item.area, item.city].filter(Boolean).map(safe).join(', ');
+const place = (item) => [item.area, displayCity(item.city)].filter(Boolean).map(safe).join(', ');
 const map = $('city-map');
 const streetMap =
-  window.L && L.map(map, { scrollWheelZoom: false, zoomControl: false }).setView(cities.Casablanca, 13);
+  window.L &&
+  L.map(map, { scrollWheelZoom: false, zoomControl: false, zoomSnap: 0.1, minZoom: 3, maxZoom: 19 }).setView(
+    [28.6, -9],
+    5,
+  );
 const markers = new Map();
 let picker, pointer, picked, editing;
 let entries = [];
 let profile = { name: '', avatar: 0 };
 let filter = 'all';
 let selected;
-let city = 'Casablanca';
+let city = '';
 let local = false;
 let saving = false;
 const form = $('entry-form');
@@ -71,7 +138,7 @@ const cityField = form.elements.city;
 
 function translated(item) {
   if (!item.sample) return item;
-  const [category, area, status, count] = examples[item.id - 1] || [];
+  const [category, area, status, count, town] = examples[item.id - 1] || [];
   return {
     ...item,
     title: t('t' + item.id),
@@ -79,8 +146,8 @@ function translated(item) {
     category,
     area,
     status,
-    city: 'Casablanca',
-    point: areas[area],
+    city: town,
+    point: town === 'Casablanca' ? areas[area] : cities[town],
     approximate: true,
     count: item.count + (count || 0),
   };
@@ -169,6 +236,11 @@ function translate() {
   document.documentElement.dir = lang === 'ar' ? 'rtl' : 'ltr';
   document.querySelectorAll('[data-t]').forEach((el) => (el.textContent = t(el.dataset.t)));
   for (const id of ['city', 'sort', 'search', 'stars']) $(id).ariaLabel = t(id === 'sort' ? 'latest' : id);
+  $('cities').replaceChildren(
+    ...Object.keys(cities).map((key) => new Option(displayCity(key), displayCity(key))),
+  );
+  $('fit').ariaLabel = t('fit');
+  $('fit').title = t('fit');
   $('search').placeholder = t('search');
   $('category').replaceChildren(...Object.keys(categories).map((key) => new Option(t(key), key)));
   $('mode').textContent = t(local ? 'local' : 'shared');
@@ -273,15 +345,17 @@ function render() {
   city = names.get(city.toLowerCase()) || '';
   $('city').replaceChildren(
     new Option(t('country'), ''),
-    ...Array.from(names.values(), (name) => new Option(name, name)),
+    ...Array.from(names.values(), (name) => new Option(displayCity(name), name)),
   );
   $('city').value = city;
-  const query = $('search').value.trim().toLowerCase();
+  const query = normalizeName($('search').value);
   const visible = reports.filter(
     (r) =>
       (!city || r.city.toLowerCase() === city.toLowerCase()) &&
       (filter === 'all' || r.status === filter) &&
-      [r.title, r.city, r.area, t(r.category), r.description].join(' ').toLowerCase().includes(query),
+      normalizeName(
+        [r.title, r.city, ...(cityLabels[r.city] || []), r.area, t(r.category), r.description].join(' '),
+      ).includes(query),
   );
   if ($('sort').value === 'confirmed') visible.sort((a, b) => b.count - a.count);
   $('filters').replaceChildren(
@@ -458,7 +532,7 @@ function openEditor(kind) {
   $('editor-title').textContent = t(report ? 'new' : 'discuss');
   $('report-fields').hidden = !report;
   cityField.required = report;
-  cityField.value = city;
+  cityField.value = displayCity(city);
   cityField.setCustomValidity('');
   $('editor').showModal();
   if (report) startPicker();
@@ -484,7 +558,7 @@ form.onsubmit = async (event) => {
       return;
     }
     Object.assign(data, {
-      city: Object.keys(cities).find((key) => key.toLowerCase() === name.toLowerCase()) || name,
+      city: findCity(name) || name,
       category: $('category').value,
       area: form.elements.area.value.trim(),
       point,
@@ -536,26 +610,124 @@ window.addEventListener('hashchange', route);
 $('search').oninput = render;
 $('sort').onchange = render;
 $('city').onchange = () => {
-  city = $('city').value;
-  render();
+  chooseCity($('city').value);
 };
-$('cities').innerHTML = Object.keys(cities)
-  .map((name) => '<option value="' + name + '"></option>')
-  .join('');
 function cityCenter() {
-  const name = Object.keys(cities).find((key) => key.toLowerCase() === cityField.value.trim().toLowerCase());
-  return cities[name];
+  return cities[findCity(cityField.value)];
 }
 cityField.oninput = () => {
   cityField.setCustomValidity('');
   startPicker();
 };
 
-function streets(target) {
-  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+// Custom Web Mercator artwork covers the national view. Switch to street
+// tiles at city scale or when the viewport extends past the artwork.
+const atlasBounds = [
+  [2, -42],
+  [54, 24],
+];
+function installAtlas() {
+  const overview = L.imageOverlay('atlas.webp', atlasBounds, {
+    attribution: '<a href="https://www.naturalearthdata.com/">Natural Earth</a>',
+  });
+  const detail = streets(streetMap);
+  const labels = L.layerGroup();
+  const west = new Set(['Casablanca', 'Agadir', 'Laâyoune', 'Dakhla', 'Essaouira', 'Safi', 'Tangier']);
+  function refresh() {
+    if (!map.clientWidth) return;
+    const national = streetMap.getZoom() < 7 && L.latLngBounds(atlasBounds).contains(streetMap.getBounds());
+    if (!national) {
+      labels.clearLayers();
+      overview.remove();
+      detail.addTo(streetMap);
+      return;
+    }
+    detail.remove();
+    overview.addTo(streetMap);
+    labels.clearLayers().addTo(streetMap);
+    const occupied = [];
+    for (const marker of new Set(markers.values())) {
+      const { x, y } = streetMap.latLngToContainerPoint(marker.getLatLng());
+      occupied.push([x - 19, y - 35, x + 19, y + 5]);
+    }
+    const priority = [
+      'Casablanca',
+      'Tangier',
+      'Oujda',
+      'Marrakech',
+      'Laâyoune',
+      'Dakhla',
+      'Rabat',
+      'Agadir',
+      'Fès',
+      'Errachidia',
+      'Guelmim',
+    ];
+    const towns = streetMap.getZoom() < 5.4 ? priority : [...new Set([...priority, ...Object.keys(cities)])];
+    for (const name of towns) {
+      const point = cities[name];
+      const { x, y } = streetMap.latLngToContainerPoint(point);
+      const label = displayCity(name);
+      const width = label.length * 7.5 + 9;
+      const candidates = [
+        [x - width - 23, y - 28],
+        [x + 23, y - 28],
+        [x - width / 2, y + 7],
+        [x - width - 6, y - 9],
+        [x + 6, y - 9],
+      ];
+      if (!west.has(name)) [candidates[0], candidates[1]] = [candidates[1], candidates[0]];
+      if (!occupied.some(([l, top, r, bottom]) => l < x && x < r && top < y && y < bottom)) {
+        candidates.unshift([x - width / 2, y - 10]);
+      }
+      const position = candidates.find(([start, top]) => {
+        const end = start + width;
+        if (start < 3 || end > map.clientWidth - 3 || top < 4 || top > map.clientHeight - 38) return false;
+        if (top < 60 && (document.documentElement.dir === 'rtl' ? end > map.clientWidth - 64 : start < 64))
+          return false;
+        return !occupied.some(([l, t, r, b]) => start < r && end > l && top + 21 > t && top < b);
+      });
+      if (!position) continue;
+      const [start, top] = position;
+      occupied.push([start, top, start + width, top + 21]);
+      const marker = L.marker(point, {
+        icon: L.divIcon({
+          className: 'atlas-label',
+          html: label,
+          iconSize: [width, 20],
+          iconAnchor: [x - start, y - top],
+        }),
+        zIndexOffset: -1000,
+        title: label,
+      }).addTo(labels);
+      marker.on('click', () => chooseCity(name));
+    }
+  }
+  streetMap.on('moveend', refresh);
+  return refresh;
+}
+function chooseCity(name) {
+  selected = null;
+  city = name;
+  render();
+  if (!name) showCountry();
+  else fitPins();
+}
+function showCountry() {
+  if (!streetMap || !map.clientWidth) return;
+  streetMap.closePopup();
+  streetMap.fitBounds(countryBounds, {
+    paddingTopLeft: [16, 48],
+    paddingBottomRight: [16, 22],
+    animate: false,
+  });
+}
+
+function streets() {
+  return L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
     maxZoom: 19,
     attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
-  }).addTo(target);
+  });
 }
 function startPicker() {
   picked = null;
@@ -565,7 +737,7 @@ function startPicker() {
   }
   if (!picker) {
     picker = L.map('picker', { scrollWheelZoom: false });
-    streets(picker);
+    streets().addTo(picker);
     picker.on('click', (event) => {
       cityField.setCustomValidity('');
       picked = [event.latlng.lat, event.latlng.lng];
@@ -575,10 +747,14 @@ function startPicker() {
   }
   if (pointer) pointer.remove();
   const center = cityCenter();
-  picker.invalidateSize().setView(center || [30.6, -8], center ? 13 : 5);
+  picker.invalidateSize();
+  if (center) picker.setView(center, 13);
+  else picker.fitBounds(countryBounds);
 }
 function fitPins() {
-  if (!streetMap || !markers.size || !map.clientWidth) return;
+  if (!streetMap || !map.clientWidth) return;
+  if (!city && !$('search').value.trim() && filter === 'all') return showCountry();
+  if (!markers.size) return;
   const points = Array.from(markers.values(), (marker) => marker.getLatLng());
   streetMap.fitBounds(points, { padding: [36, 36], maxZoom: 15, animate: false });
 }
@@ -594,6 +770,7 @@ function selectReport(item) {
     if (active) (window.baleghUI?.reportViewport || $('report-list')).scrollTop = row.offsetTop;
   }
 }
+let refreshAtlas;
 function drawPins(visible) {
   if (!streetMap) return;
   const changed = visible.length !== markers.size || visible.some((item) => !markers.has(item.id));
@@ -615,7 +792,7 @@ function drawPins(visible) {
         (group.length > 1 ? group.length : '<i data-lucide="' + categories[first.category][0] + '"></i>') +
         '</span>',
       iconSize: [34, 34],
-      iconAnchor: [4, 34],
+      iconAnchor: [17, 34],
       popupAnchor: [0, -32],
     });
     const marker = L.marker(first.point || first.center || areas[first.area], {
@@ -651,15 +828,21 @@ function drawPins(visible) {
   if (!visible.length) {
     const town = entries.find((r) => r.city?.toLowerCase() === city.toLowerCase() && r.point);
     const center = cities[city] || town?.point;
-    streetMap.setView(center || [31, -8], center ? 13 : 5);
+    if (center) streetMap.setView(center, 13, { animate: false });
+    else showCountry();
   } else if (changed) fitPins();
   if (selected && markers.has(selected)) selectReport({ id: selected });
   else selected = null;
+  refreshAtlas();
 }
 if (streetMap) {
   L.control.zoom({ position: 'bottomright' }).addTo(streetMap);
-  streets(streetMap);
-  $('fit').onclick = fitPins;
+  refreshAtlas = installAtlas();
+  $('fit').onclick = () => {
+    filter = 'all';
+    $('search').value = '';
+    chooseCity('');
+  };
   new ResizeObserver(() => {
     if (map.clientWidth) {
       streetMap.invalidateSize();

@@ -7,3 +7,7 @@ builds the profile and scroll area components. Shared data lives in SQLite.
 For static hosting, run `npm ci && npm run build` before publishing. Include
 `community.js` alongside `index.html`, `app.js`, `strings.js`, `style.css` and
 the WebP assets. Static mode saves contributions in each browser.
+
+The national map is an original Web Mercator rendering of Natural Earth's
+public-domain 1:10m coastline, country outlines, geographic regions and roads,
+with 1:50m shaded relief. Leaflet loads OpenStreetMap tiles for street detail.
