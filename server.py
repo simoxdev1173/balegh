@@ -139,21 +139,29 @@ class Handler(SimpleHTTPRequestHandler):
         cookie = SimpleCookie(self.headers.get("Cookie", "")).get("balegh")
         user = cookie.value if cookie else ""
         with sqlite3.connect(DB) as db:
-            db.execute("BEGIN IMMEDIATE")
+            db.execute("BEGIN IMMEDIATE" if data is not None else "BEGIN")
             if not db.execute("SELECT 1 FROM profiles WHERE token=?", (user,)).fetchone():
-                if data:
+                # A guest cookie only checks browser support. Allocate the real
+                # token in the transaction that records the first contribution.
+                if data is None:
+                    user = "guest"
+                elif user == "guest":
+                    user = secrets.token_hex(32)
+                    db.execute("INSERT INTO profiles(token) VALUES (?)", (user,))
+                else:
                     return self.send_error(401)
-                user = secrets.token_hex(32)
-                db.execute("INSERT INTO profiles(token) VALUES (?)", (user,))
-            if data:
+            if data is not None:
                 change(db, user, data)
             payload = snapshot(db, user)
             if self.path == "/api/community":
-                name, avatar = db.execute("SELECT name, avatar FROM profiles WHERE token=?", (user,)).fetchone()
+                name, avatar = db.execute(
+                    "SELECT name, avatar FROM profiles WHERE token=?", (user,)
+                ).fetchone() or ("", 0)
                 payload = dict(entries=payload, profile=dict(name=name, avatar=avatar))
             result = json.dumps(payload).encode()
         self.send_response(200)
-        self.send_header("Set-Cookie", f"balegh={user}; HttpOnly; SameSite=Lax; Path=/; Max-Age=31536000")
+        if not cookie or cookie.value != user:
+            self.send_header("Set-Cookie", f"balegh={user}; HttpOnly; SameSite=Lax; Path=/; Max-Age=31536000")
         self.send_header("Cache-Control", "no-store")
         self.send_header("Content-Type", "application/json")
         self.send_header("Content-Length", str(len(result)))
