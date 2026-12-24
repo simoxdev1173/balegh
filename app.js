@@ -365,15 +365,15 @@ function render() {
     ...Array.from(names.values(), (name) => new Option(displayCity(name), name)),
   );
   $('city').value = city;
-  const query = normalizeName($('search').value);
-  const visible = reports.filter(
-    (r) =>
-      (!city || r.city.toLowerCase() === city.toLowerCase()) &&
-      (filter === 'all' || r.status === filter) &&
-      normalizeName(
-        [r.title, r.city, ...(cityLabels[r.city] || []), r.area, t(r.category), r.description].join(' '),
-      ).includes(query),
-  );
+  const terms = normalizeName($('search').value).split(/\s+/);
+  const visible = reports.filter((r) => {
+    if (city && r.city.toLowerCase() !== city.toLowerCase()) return false;
+    if (filter !== 'all' && r.status !== filter) return false;
+    const text = normalizeName(
+      [r.title, r.city, ...(cityLabels[r.city] || []), r.area, t(r.category), r.description].join(' '),
+    );
+    return terms.every((term) => text.includes(term));
+  });
   if ($('sort').value === 'confirmed') visible.sort((a, b) => b.count - a.count);
   $('filters').replaceChildren(
     ...['all', 'open', 'progress', 'resolved'].map((key) => {
